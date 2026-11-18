@@ -1,0 +1,71 @@
+name: FocusLock Android CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build FocusLock APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check ZIP file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f FocusLock_Android_Source.zip
+          echo "Source ZIP found"
+
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q FocusLock_Android_Source.zip -d extracted
+          test -f extracted/FocusLock/settings.gradle.kts
+          test -f extracted/FocusLock/app/build.gradle.kts
+          echo "Android project extracted"
+
+      - name: Install Gradle 8.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            https://services.gradle.org/distributions/gradle-8.9-bin.zip \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" \
+            -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Check Java and Gradle
+        run: |
+          java -version
+          gradle --version
+
+      - name: Build Debug APK
+        working-directory: extracted/FocusLock
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusLock-debug-apk
+          path: extracted/FocusLock/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          
